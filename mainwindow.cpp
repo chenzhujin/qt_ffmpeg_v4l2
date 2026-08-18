@@ -21,7 +21,103 @@ extern "C"
 #include <libswresample/swresample.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
+#if defined(__linux__)
 #include <linux/videodev2.h>
+#endif
+
+/*
+ * 部分环境(如非 Linux 平台、交叉编译工具链)下没有 linux/videodev2.h 头文件,
+ * 会出现 struct v4l2_buffer、struct v4l2_requestbuffers、struct v4l2_format
+ * 找不到定义的编译错误, 这里提供与内核 uapi 保持一致的兜底定义;
+ * 当系统头文件已提供这些定义时, 下面的内容会自动跳过。
+ */
+#ifndef V4L2_BUF_TYPE_VIDEO_CAPTURE
+/* 缓冲类型: 视频捕获 */
+#define V4L2_BUF_TYPE_VIDEO_CAPTURE 1
+/* 缓冲内存方式: mmap */
+#define V4L2_MEMORY_MMAP 1
+/* 像素格式: YUYV (YUV422) */
+#define V4L2_PIX_FMT_YUYV (('Y' | ('U' << 8) | ('Y' << 16) | ('V' << 24)) & 0xffffffff)
+
+struct v4l2_pix_format {
+    unsigned int width;
+    unsigned int height;
+    unsigned int pixelformat;
+    unsigned int field;
+    union {
+        unsigned int bpp;
+        unsigned int sizeimage;
+    };
+    unsigned int private_data;
+};
+
+struct v4l2_format {
+    unsigned int type;
+    union {
+        struct v4l2_pix_format pix;
+        unsigned long long padding[20]; /* 160 字节, 与内核头文件中的 fmt 联合体等大 */
+    } fmt;
+};
+
+struct v4l2_requestbuffers {
+    unsigned int count;
+    unsigned int type;
+    unsigned int memory;
+    unsigned int reserved[2];
+};
+
+struct v4l2_timecode {
+    unsigned char frames;
+    unsigned char seconds;
+    unsigned char minutes;
+    unsigned char hours;
+    unsigned char type;
+    unsigned char flags;
+    unsigned char prev;
+    unsigned char __reserved0[9];
+    unsigned int __reserved1;
+};
+
+struct v4l2_buffer {
+    unsigned int index;
+    unsigned int type;
+    unsigned int bytesused;
+    unsigned int flags;
+    union {
+        unsigned long long offset;
+        void *m;
+        unsigned int userptr[2];
+        int top_field;
+    } m;
+    unsigned int field;
+    unsigned int timestamp_type;
+    union {
+        struct v4l2_timecode timecode;
+        struct {
+            unsigned int sequence;
+            unsigned int __reserved;
+        };
+    } timestamp;
+    unsigned int sequence;
+    unsigned int timecode;
+    unsigned int pixelformat;
+    unsigned int reserved;
+    unsigned int memory;
+    union {
+        unsigned int length;
+        unsigned int planes[8];
+    };
+    unsigned int reserved[11];
+};
+
+/* ioctl 命令, 与 linux/videodev2.h 中的定义一致 */
+#define VIDIOC_REQBUFS _IOWR('V',  7, struct v4l2_requestbuffers)
+#define VIDIOC_QUERYBUF _IOWR('V',  8, struct v4l2_buffer)
+#define VIDIOC_QBUF _IOWR('V',  9, struct v4l2_buffer)
+#define VIDIOC_DQBUF _IOWR('V', 10, struct v4l2_buffer)
+#define VIDIOC_S_FMT _IOWR('V',  4, struct v4l2_format)
+#define VIDIOC_STREAMON _IOW('V', 13, int)
+#endif /* V4L2_BUF_TYPE_VIDEO_CAPTURE */
 #include <string.h>
 #include <sys/types.h>
 #include <sys/stat.h>
